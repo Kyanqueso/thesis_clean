@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>thesis_clean dashboard</title>
 <script>try { if (localStorage.getItem("theme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
-<link rel="stylesheet" href="/static/style.css?v=52">
+<link rel="stylesheet" href="/static/style.css?v=53">
 </head>
 <body>
 <header>
@@ -22,6 +22,7 @@
     <button data-go="master-card">Master results</button>
     <button data-go="ablation-card">Ablation</button>
     <button data-go="allrows-card">All runs</button>
+    <button data-go="train-card">Training</button>
     <button data-go="resources-card">Resources</button>
     <button data-go="figures-card">Figures</button>
     <button data-go="mcnemar-card">McNemar</button>
@@ -248,6 +249,14 @@
     <div id="rf-body"></div>
   </div>
 
+  <!-- training-set scores from src/train_results.py, filled by renderExtras() in app.js -->
+  <div class="card ex-card" id="train-card">
+    <h2>Training results <span class="muted">— scores on the rows each classifier was trained on, and what training cost</span></h2>
+    <div class="ab-pick ex-pick"></div>
+    <div class="scroll"><table class="master ex-table"></table></div>
+    <div class="key ex-key"></div>
+  </div>
+
   <div class="card" id="resources-card">
     <h2>Resources used <span class="muted">— GPU, CPU, memory, time and disk, measured on one PC</span></h2>
     <div class="ab-pick" id="rs-pick">
@@ -428,6 +437,6 @@
   </div>
 </dialog>
 
-<script src="/static/app.js?v=51"></script>
+<script src="/static/app.js?v=52"></script>
 </body>
 </html>

@@ -349,7 +349,8 @@ def extras() -> dict:
     a = paths.RUNS_DIR / "analysis"
     return {"within": within, "ablation": ablation,
             "ztest": _csv_rows(a / "z_test_pipelines.csv"),
-            "dup": _csv_rows(a / "duplicate_scan.csv")}
+            "dup": _csv_rows(a / "duplicate_scan.csv"),
+            "train": _csv_rows(a / "train_results.csv")}   # src/train_results.py
 
 
 def sample_rows(pipeline: str, n: int = 1) -> list[dict]:

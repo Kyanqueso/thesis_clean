@@ -828,7 +828,7 @@ table.heat-t tr:hover td { filter: brightness(1.12); }
 @media (max-width: 1100px) { .sec-nav { display: none; } }
 
 /* a jump stops just below the sticky header instead of under it */
-#master-card, #ablation-card, #allrows-card, #figures-card {
+#master-card, #ablation-card, #allrows-card, #train-card, #figures-card {
   scroll-margin-top: calc(var(--hdr, 54px) + 12px);
 }
 

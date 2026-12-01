@@ -180,7 +180,7 @@ $$(".tab-btn").forEach((b) => b.addEventListener("click", () => {
    Jump links in the sticky header, shown on the Analysis tab only. The section
    currently under the header is highlighted as the page scrolls, and links to
    cards that are hidden (no results yet) are hidden with them. */
-const SEC_IDS = ["master-card", "ablation-card", "allrows-card", "resources-card", "figures-card",
+const SEC_IDS = ["master-card", "ablation-card", "allrows-card", "train-card", "resources-card", "figures-card",
   "mcnemar-card", "ztest-card"];
 const PAGE_HEADER = $("body > header");
 
@@ -1545,6 +1545,7 @@ const EX_STATE = {
   "mcnemar-card": { view: "linear", mode: "normal", show: "all", sort: { col: null, dir: 0 } },
   "ztest-block": { sop: "all", show: "all", sort: { col: null, dir: 0 } },
   "dup-block": { sort: { col: null, dir: 0 } },
+  "train-card": { mode: "normal", view: "metrics", sort: { col: null, dir: 0 } },
 };
 
 // p underflows to exactly 0 at n≈14k; say so instead of printing "0"
@@ -1708,6 +1709,97 @@ const EX_CARDS = {
         })()}</span>`
       : `<span>No runs/analysis/duplicate_scan.csv yet: run <code>src/post_run_analysis.py</code>.</span>`,
   }),
+
+  // training only, no test numbers: scores on the rows each classifier was fitted on (src/train_results.py),
+  // the same rows at the run's low-false-alarm cutoffs, and what training cost (the run's own results)
+  "train-card": (s) => {
+    const key = (r) => `${r.Pipeline}|${r.Mode}|${r.Embeddings}|${r.Classifier}`;
+    const scored = new Map((EX.train || []).map((r) => [key(r), r]));
+    const env = (p) => (((STATE?.runs || []).find((r) => r.pipeline === p && r.mode === s.mode) || {}).meta || {})
+      .environment || {};
+    const num = (x) => (typeof x === "number" ? x : null);
+    const all = RESULTS.filter((r) => PIPE_FOCUS.has(r.Pipeline) && r.Mode === s.mode).map((r) => {
+      const fit = num(r["Train-Time(s)"]), cpu = num(r["Train-CPU(s)"]), threads = env(r.Pipeline).cpu_count_logical;
+      return { ...(scored.get(key(r)) || {}),
+        Pipeline: r.Pipeline, Mode: r.Mode, Embeddings: r.Embeddings, Classifier: r.Classifier,
+        fit_s: fit, cpu_s: cpu, ram_mb: num(r["Train-RAM(MB)"]), cpu_peak: num(r["Train-CPU-Peak(%)"]),
+        // older runs did not record the average: CPU s / (fit s x threads), as Resources used computes it
+        cpu_avg: num(r["Train-CPU-Avg(%)"]) ?? (cpu !== null && fit && threads ? 100 * cpu / (fit * threads) : null) };
+    // results files are ranked by test ROC-AUC; this card keeps a fixed order instead
+    }).sort((a, b) => String(a.Embeddings).localeCompare(String(b.Embeddings)) || a.Classifier.localeCompare(b.Classifier));
+
+    const view = s.view;
+    const config = [["Pipeline", "Pipeline", COL_TIP.Pipeline],
+      ["Emb", "Embeddings", COL_TIP.Emb], ["Classifier", "Classifier", CLF_ABBR, clfFmt]];
+    // the shared metric tips speak of the test set; every number here is on the training rows
+    const metric = (label, k) => [label, k, COL_TIP[k].replace(/test (rows|set)/g, "training $1"), nFmt(4)];
+    const lowFpr = (target) => {
+      const name = `${target}%FPR`;
+      const cut = (x, r) => (typeof x !== "number" ? "—" : `<span data-tip="${esc(
+        `Cutoff ${r[`Threshold@${name}`].toFixed(4)}: a row is flagged when its score is at or above it.`)}">${x.toFixed(4)}</span>`);
+      return [
+        [`TPR @${target}% FPR`, `TPR@${name}`, `Share of malicious training rows flagged at the run's ${target}% cutoff.\n`
+          + `The cutoff was set on the run's calibration rows (training rows held out of fitting) so that ${target}% of the benign ones get flagged.\n`
+          + "Hover a value for the cutoff.", cut],
+        [`FPR @${target}% FPR`, `FPR@${name}`, `Share of benign training rows flagged at that cutoff.\n`
+          + `Compare it with the ${target}% the cutoff was aimed at on the calibration rows.`, nFmt(4)]];
+    };
+    const cols = {
+      metrics: [
+        ["train rows", "Train-Rows", "Rows the classifier was fitted on (hover a value for how many are malicious).\n"
+          + "The calibration rows held out of fitting are not included.",
+          (x, r) => (typeof x !== "number" ? "—"
+            : `<span data-tip="${esc(`${intFmt(r["Train-Malicious"])} malicious, ${intFmt(x - r["Train-Malicious"])} benign`)}">${intFmt(x)}</span>`)],
+        metric("Acc", "Accuracy"), metric("Prec", "Precision"), metric("Rec", "Recall"),
+        metric("F1", "F1-Score"), metric("ROC-AUC", "ROC-AUC"), metric("PR-AUC", "PR-AUC")],
+      thresholds: [...lowFpr(1), ...lowFpr(0.1)],
+      hardware: [
+        ["fit s", "fit_s", "Time to train the classifier once, in seconds, timed in the training run itself.", nFmt(1)],
+        ["CPU s", "cpu_s", "CPU time spent training, in seconds.\nHigher than fit s when several cores work at once.", nFmt(1)],
+        ["CPU %", "cpu_avg", "How busy the CPU was while training: average / highest, in % of all its threads.\n"
+          + "Average = CPU s ÷ (fit s × threads). Highest = the busiest half-second; blank for runs trained before it was recorded.\n"
+          + "Training process and its helper processes only.",
+          (x, r) => (typeof x !== "number" ? "—" : `${x.toFixed(0)} / ${nFmt(0)(r.cpu_peak)}`)],
+        ["fit RAM MB", "ram_mb", "Most extra RAM training took, in MB, on top of what was already loaded "
+          + "(Python and the embeddings), helper processes included.", nFmt(0)]],
+    }[view];
+
+    // which focused pipelines have rows but no training scores yet (P3 until it is scored on the right dataset)
+    const unscored = ALL_PIPES.filter((p) => all.some((r) => r.Pipeline === p)
+      && !all.some((r) => r.Pipeline === p && typeof r["Train-Rows"] === "number"));
+    const scoreNote = !(EX.train || []).length
+      ? `<span>No runs/analysis/train_results.csv yet: run <code>src/train_results.py</code>.</span>`
+      : unscored.map((p) => `<span>${esc(pShort(p))}: not scored yet. Run <code>src/train_results.py</code> `
+        + "with the dataset this run was trained on.</span>").join("");
+    const gb = (x) => `${Number(x.toFixed(1))} GB`;
+    const machine = (e) => {
+      const usable = e.ram_usable_gb ?? (e.total_ram_gb ? e.total_ram_gb * 1e9 / 1024 ** 3 : null);
+      const ram = e.ram_installed_gb ? `${gb(e.ram_installed_gb)} RAM${usable ? ` (${gb(usable)} usable)` : ""}`
+        : usable ? `${gb(usable)} RAM usable` : "";
+      return [e.cpu || e.processor, e.cpu_count_logical && `${e.cpu_count_logical} threads`, ram].filter(Boolean).join(" · ");
+    };
+    const machines = [...new Set(ALL_PIPES.filter((p) => all.some((r) => r.Pipeline === p)).map((p) => machine(env(p))))]
+      .filter(Boolean);
+    const keyLine = {
+      metrics: `<span>scored on the rows each classifier was fitted on, from the stored embeddings and saved models</span>
+        <span>threshold metrics at 0.5; ROC-AUC and PR-AUC use no threshold</span>${scoreNote}`,
+      thresholds: `<span>cutoffs set by each run on its calibration rows (held out of fitting), applied here to the rows the classifier was fitted on</span>
+        <span>hover a TPR for its cutoff</span>${scoreNote}`,
+      hardware: `<span>trained on ${esc(machines.join("; ") || "an unrecorded machine")}</span>
+        <span>classifiers train on the CPU only; the GPU is used only for embedding</span>
+        <span>timed in each training run, not re-measured</span>`,
+    }[view];
+
+    return {
+      picks: [["mode", "Mode", EX_MODE_CHIPS],
+        ["view", "Show", [["metrics", "metrics", "Accuracy, precision, recall, F1, ROC-AUC and PR-AUC on the training rows."],
+          ["thresholds", "low false-alarm", "Catch rate (TPR) and false-alarm rate (FPR) on the training rows at the run's 1% and 0.1% cutoffs."],
+          ["hardware", "hardware", "Training time, CPU and RAM, as recorded by the training run."]]]],
+      rows: all,
+      cols: [...config, ...cols],
+      key: keyLine,
+    };
+  },
 };
 
 async function loadExtras() {
@@ -1762,7 +1854,7 @@ for (const id of Object.keys(EX_CARDS)) {
 /* ---------- collapsible cards ----------
    Every Analysis card except Master results folds from its title bar. All runs starts
    folded; whatever the viewer chooses is remembered in this browser. */
-const FOLD_DEFAULT = { "ablation-card": false, "allrows-card": true, "resources-card": false, "figures-card": false,
+const FOLD_DEFAULT = { "ablation-card": false, "allrows-card": true, "train-card": false, "resources-card": false, "figures-card": false,
   "mcnemar-card": false, "ztest-card": false };
 let FOLD = {};
 try { FOLD = JSON.parse(localStorage.getItem("cardFold")) || {}; } catch { FOLD = {}; }
