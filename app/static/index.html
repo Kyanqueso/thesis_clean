@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>thesis_clean dashboard</title>
 <script>try { if (localStorage.getItem("theme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
-<link rel="stylesheet" href="/static/style.css?v=53">
+<link rel="stylesheet" href="/static/style.css?v=54">
 </head>
 <body>
 <header>
@@ -23,6 +23,7 @@
     <button data-go="ablation-card">Ablation</button>
     <button data-go="allrows-card">All runs</button>
     <button data-go="train-card">Training</button>
+    <button data-go="error-card">Errors</button>
     <button data-go="resources-card">Resources</button>
     <button data-go="figures-card">Figures</button>
     <button data-go="mcnemar-card">McNemar</button>
@@ -257,6 +258,14 @@
     <div class="key ex-key"></div>
   </div>
 
+  <!-- src/error_analysis.py, Pipeline 3 normal mode only; filled by renderExtras() in app.js -->
+  <div class="card ex-card" id="error-card">
+    <h2>Error analysis <span class="muted">— Pipeline 3, normal mode: which setup to use, where it fails, and how many dimensions it needs</span></h2>
+    <div class="ab-pick ex-pick"></div>
+    <div class="scroll"><table class="master ex-table"></table></div>
+    <div class="key ex-key"></div>
+  </div>
+
   <div class="card" id="resources-card">
     <h2>Resources used <span class="muted">— GPU, CPU, memory, time and disk, measured on one PC</span></h2>
     <div class="ab-pick" id="rs-pick">
@@ -437,6 +446,6 @@
   </div>
 </dialog>
 
-<script src="/static/app.js?v=52"></script>
+<script src="/static/app.js?v=53"></script>
 </body>
 </html>

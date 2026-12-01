@@ -350,7 +350,12 @@ def extras() -> dict:
     return {"within": within, "ablation": ablation,
             "ztest": _csv_rows(a / "z_test_pipelines.csv"),
             "dup": _csv_rows(a / "duplicate_scan.csv"),
-            "train": _csv_rows(a / "train_results.csv")}   # src/train_results.py
+            "train": _csv_rows(a / "train_results.csv"),   # src/train_results.py
+            "err": {"setups": _csv_rows(a / "error_setups.csv"),   # src/error_analysis.py (Pipeline 3, normal)
+                    "breakdown": _csv_rows(a / "error_breakdown.csv"),
+                    "hard": _csv_rows(a / "error_hard_cases.csv"),
+                    "dims": _csv_rows(a / "error_dimensions.csv"),
+                    "meta": _read_json(a / "error_analysis_meta.json")}}
 
 
 def sample_rows(pipeline: str, n: int = 1) -> list[dict]:
